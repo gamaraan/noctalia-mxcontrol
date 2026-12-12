@@ -6,7 +6,7 @@ the devices over HID++ through Solaar's libraries, so it works over Bluetooth, U
 and Unifying.
 
 A port of [omarchy-mxcontrol](https://github.com/zachwilke/omarchy-mxcontrol) by Zach
-Wilke: its Python helper ships in `backend/` with one local fix (see [UPSTREAM.md](UPSTREAM.md)),
+Wilke: its Python helper ships in `backend/` with documented changes (see [UPSTREAM.md](UPSTREAM.md)),
 and the Noctalia widget, panel and service are new.
 
 ## Plugin
@@ -94,6 +94,7 @@ Reads the devices again, the same as right-clicking the capsule.
 
 ```bash
 lua tests/shared_test.lua      # logic tests (plain Lua; shared.luau stays Lua-compatible)
+python3 tests/discovery_test.py
 python3 tests/reapply_test.py  # re-applying saved settings after a reset (needs Solaar)
 noctalia plugins lint .        # settings declared vs. used
 ```

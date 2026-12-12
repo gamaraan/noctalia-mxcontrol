@@ -3,7 +3,7 @@
 `backend/` is a copy of the Python helper from
 [omarchy-mxcontrol](https://github.com/zachwilke/omarchy-mxcontrol) by **Zach Wilke**,
 which drives Logitech HID++ devices through Solaar's libraries. The hard part of this
-plugin is that helper, and it is his. One local change is listed below.
+plugin is that helper, and it is his. Local changes are listed below.
 
 | | |
 |---|---|
@@ -12,11 +12,11 @@ plugin is that helper, and it is his. One local change is listed below.
 | Licence | GPL-2.0-or-later, see `LICENSE` |
 | Files | `mxctl.py`, `mxactions.py`, `mxpointer.py` |
 
-SHA-256 of the copied files. `mxctl.py` differs from upstream by the local change below;
+SHA-256 of the copied files. `mxctl.py` differs from upstream by the changes below;
 the other two are byte-identical:
 
 ```
-978b149caaaf96435a8bdb3ff96d821abde5eb5a7fa6c63e4d7c548544774a91  backend/mxctl.py
+38c2e9f73e0a8bdf14a9fb1001b710afd255314128cb86258e3efe44182dc0e9  backend/mxctl.py
 6f14325f8710bb185adf19712d0acfb7dc2440ea58bbe8c793fcbdd02467a767  backend/mxactions.py
 f22cb52bb21e399e40f13fd00f38f661252dd9759013d82b89e03277bfaa3157  backend/mxpointer.py
 ```
@@ -34,6 +34,12 @@ without the app running a mouse fell back to its default DPI. `serve` checks eve
 `RESET_CHECK_SEC` through the HID++ ConfigChange cookie, which a reset clears. Re-apply
 this change when copying a newer upstream `mxctl.py`.
 
+## Pending upstream backport
+
+The base stays at `0968d77`. [Omarchy #19](https://github.com/zachwilke/omarchy-mxcontrol/pull/19/commits/3ea4829abd5dbc2865a2d94eacab31cb2cdd5372)
+by Brad-Fullwood unwraps a single saved force-button value before writing a
+range setting. Drop this backport when the copied revision includes it.
+
 ## Kept on purpose
 
 - The helper still uses `$XDG_RUNTIME_DIR/omarchy-mx/` and `~/.config/omarchy-mx/`, so
@@ -44,6 +50,6 @@ this change when copying a newer upstream `mxctl.py`.
 
 ## Updating
 
-Copy the three files from a newer upstream commit, re-apply the local change, update the
-table and hashes above,
+Copy the three files from a newer upstream commit, re-apply the reset fix and any
+backports still missing from that commit, update the table and hashes above,
 then re-check the `status.json` shape and command ops against `shared.luau`.

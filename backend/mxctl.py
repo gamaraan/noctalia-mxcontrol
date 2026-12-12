@@ -50,8 +50,10 @@ SKIP_WRITE_KINDS = {"packed_range", "graphic_eq", "color"}
 IDLE_TIMEOUT_SEC = 30.0
 TOPOLOGY_FALLBACK_SEC = 2.0
 # While idle, re-read battery and stamp a fresh ts so the UI can tell a live
-# snapshot from a stale cache. Settings are not re-read on this heartbeat.
+# snapshot from a stale cache. Empty settings are retried on this interval:
+# Bolt children often ping before FEATURE_SET answers.
 HEARTBEAT_SEC = 60.0
+SETTINGS_RETRY_SEC = 2.0
 # How often to look for devices that reset and lost their saved settings.
 RESET_CHECK_SEC = 10.0
 # Written to HID++ ConfigChange after applying; a device reset clears it.
@@ -152,7 +154,7 @@ FALLBACK_RECEIVER_PIDS = {
 }
 
 MX_NAME_RE = re.compile(
-    r"(?:\bmx\b|master|anywhere|vertical|ergo|lift|mechanical|keys mini|mx keys|mx master|\bg ?pro\b|\bg\d{3}\b)",
+    r"(?:\bmx\b|master|anywhere|vertical|ergo|lift|mechanical|keys mini|mx keys|mx master|\b(?:g ?)?pro\b|\bg\d{3}\b)",
     re.IGNORECASE,
 )
 
@@ -798,15 +800,35 @@ def ordered_devices(opened) -> list:
     return devices
 
 
+class DeviceOffline(RuntimeError):
+    def __init__(self, dev):
+        super().__init__(f"{plain_hid_text(getattr(dev, 'name', 'device'))} is offline")
+        self.device_id = device_id(dev)
+
+
+def offline_device_recovered(offline_id, previous, current) -> bool:
+    # A single-device refresh carries over the other devices' dicts unchanged.
+    if not offline_id:
+        return False
+    return any(
+        item.get("id") == offline_id and item.get("online") and not item.get("readonly")
+        and all(item is not old for old in previous.get("devices", []))
+        for item in current.get("devices", [])
+    )
+
+
 def device_is_online(dev) -> bool:
-    if getattr(dev, "online", None) is True:
-        return True
-    if getattr(dev, "protocol", None) or getattr(dev, "_protocol", None):
-        return True
+    # Protocol is cached from the descriptor / a past ping. Bolt pairing also
+    # constructs children with online=True. Only a live ping matches Solaar.
     try:
         return bool(dev.ping())
-    except Exception:
-        return bool(getattr(dev, "online", False))
+    except Exception as exc:
+        # A Lightspeed receiver answers a ping for an asleep child itself with
+        # UNKNOWN_DEVICE, and Solaar's Device.ping() lets that escape as
+        # NoSuchDevice without clearing online. It is a live "not reachable".
+        if type(exc).__name__ == "NoSuchDevice":
+            return False
+        return getattr(dev, "online", None) is True
 
 
 def reapply_saved(devices, configured: set) -> bool:
@@ -881,6 +903,73 @@ def load_settings(mods, dev, live: bool = False, on_setting=None) -> list[dict]:
         if on_setting:
             on_setting(settings, index + 1, total)
     return settings
+
+
+def reset_feature_probe(dev) -> None:
+    """Allow another FEATURE_SET query after a ping-but-empty discovery.
+
+    Solaar marks FeaturesArray.supported False when GetFeature(FEATURE_SET)
+    returns index 0. That sticks for the life of the handle, so a later
+    wake never rediscovers settings.
+    """
+    feats = getattr(dev, "features", None)
+    if feats is not None and not getattr(feats, "count", 0):
+        try:
+            feats.supported = True
+        except Exception:
+            pass
+    try:
+        dev._feature_settings_checked = False
+    except Exception:
+        pass
+
+
+def settings_incomplete(payload: dict | None) -> list[str]:
+    ids = []
+    for item in (payload or {}).get("devices") or []:
+        if item.get("readonly"):
+            continue
+        if item.get("settings"):
+            continue
+        did = str(item.get("id") or "")
+        if did:
+            ids.append(did)
+    return ids
+
+
+def recover_empty_settings(mods, opened, payload, hid_devices, adapters, permission_error, last_error: str = "") -> tuple[dict, bool]:
+    """Re-probe devices that are visible but still have no settings."""
+    needed = settings_incomplete(payload)
+    if not needed:
+        return payload, False
+    by_id = {device_id(dev): dev for dev in iter_devices(opened)}
+    changed = False
+    current = payload
+    for did in needed:
+        dev = by_id.get(did)
+        if dev is None:
+            continue
+        if not device_is_online(dev):
+            if current and any(str(item.get("id")) == did and item.get("online") for item in current.get("devices") or []):
+                for item in current.get("devices") or []:
+                    if str(item.get("id")) == did:
+                        item["online"] = False
+                        changed = True
+            continue
+        reset_feature_probe(dev)
+        nxt = refresh_one_device(
+            mods, opened, hid_devices, adapters, permission_error, did, current, last_error, reuse_hosts=False
+        )
+        if nxt:
+            current = nxt
+            changed = True
+    return current, changed
+
+
+def progress_complete(described: list[dict]) -> bool:
+    if not described:
+        return False
+    return all((not item.get("online")) or (item.get("settings") or []) for item in described)
 
 
 def runtime_path(xdg_runtime_dir: str | None, uid: int) -> str:
@@ -1361,7 +1450,8 @@ def collect_status(mods, opened, hid_devices, adapters, permission_error, full: 
                 )
                 on_partial(snap)
     snap = status_from_described(described, hid_devices, adapters, permission_error, last_error)
-    snap["progress"] = progress_payload(len(described), total, "", "idle" if described else "hidpp")
+    idle = progress_complete(described)
+    snap["progress"] = progress_payload(len(described), total, "", "idle" if idle else "hidpp")
     return snap
 
 
@@ -1554,7 +1644,7 @@ def profile_save(mods, opened, cmd: dict) -> None:
     if not dev:
         raise RuntimeError(f"no device matching '{cmd.get('device')}'")
     if not device_is_online(dev):
-        raise RuntimeError(f"{plain_hid_text(getattr(dev, 'name', 'device'))} is offline")
+        raise DeviceOffline(dev)
     entry = {
         "name": name,
         "deviceId": device_id(dev),
@@ -1673,7 +1763,7 @@ def profile_apply(mods, opened, cmd: dict) -> None:
     if not dev:
         raise RuntimeError(f"no device matching '{cmd.get('device')}'")
     if not device_is_online(dev):
-        raise RuntimeError(f"{plain_hid_text(getattr(dev, 'name', 'device'))} is offline")
+        raise DeviceOffline(dev)
     pointer = found.get("pointer")
     if isinstance(pointer, dict):
         from mxpointer import accel_mode
@@ -1773,7 +1863,7 @@ def apply_cmd(mods, opened, cmd: dict) -> None:
         if not dev:
             raise RuntimeError(f"no device matching '{cmd.get('device')}'")
         if not device_is_online(dev):
-            raise RuntimeError(f"{plain_hid_text(getattr(dev, 'name', 'device'))} is offline")
+            raise DeviceOffline(dev)
         write_host_name(dev, int(cmd.get("host") or 0), sanitize_host_name(cmd.get("name")))
         return
     if op != "set":
@@ -1783,7 +1873,7 @@ def apply_cmd(mods, opened, cmd: dict) -> None:
     if not dev:
         raise RuntimeError(f"no device matching '{cmd.get('device')}'")
     if not device_is_online(dev):
-        raise RuntimeError(f"{plain_hid_text(getattr(dev, 'name', 'device'))} is offline")
+        raise DeviceOffline(dev)
     mods["configuration"].attach_to(dev)
     raw = list(getattr(dev, "settings", None) or [])
     if not any(item is not None for item in raw):
@@ -2055,6 +2145,7 @@ def serve_command() -> int:
     actions = ActionRuntime(mods["base"], device_id)
     pointer = PointerRuntime()
     last_error = ""
+    offline_id = None
     try:
         # Keep hidraw open for the session. Closing it rebinds the Bluetooth
         # mouse. on_partial publishes after every setting read so controls
@@ -2083,9 +2174,12 @@ def serve_command() -> int:
             cmds = _read_cmds(paths)
             if not cmds:
                 event_fd = pointer.event_fd()
+                pending_settings = bool(settings_incomplete(payload))
                 wait_for_event(
                     [runtime_fd, hid_fd, actions.wakeup.reader, event_fd],
-                    actions.wait_timeout(min(idle_timeout, RESET_CHECK_SEC)),
+                    actions.wait_timeout(
+                        min(SETTINGS_RETRY_SEC if pending_settings else idle_timeout, RESET_CHECK_SEC)
+                    ),
                     keep=(event_fd,) if event_fd is not None else (),
                 )
                 cmds = _read_cmds(paths)
@@ -2106,13 +2200,24 @@ def serve_command() -> int:
                 # Only a compositor reload needs IPC here; sync_pointer skips
                 # the compositor entirely while its inputs are unchanged.
                 pointer_changed = sync_pointer(payload, force=reloaded)
+                recovered = False
+                if settings_incomplete(payload):
+                    previous = payload
+                    payload, recovered = recover_empty_settings(
+                        mods, opened, payload, hid_devices, adapters, permission_error, last_error
+                    )
                 # Battery must stay accurate while the snapshot sits idle.
                 # The kernel power_supply nodes are free to read, so check
                 # them on every wake (<=30s latency); the HID++ radio read
                 # runs on the slow heartbeat, and only for devices the
                 # kernel does not cover.
                 sysfs_changed, covered = refresh_batteries_sysfs(payload)
-                if time.monotonic() - last_heartbeat >= HEARTBEAT_SEC:
+                if recovered:
+                    if offline_device_recovered(offline_id, previous, payload):
+                        last_error, offline_id = "", None
+                    payload["lastError"] = last_error
+                    publish(payload)
+                elif time.monotonic() - last_heartbeat >= HEARTBEAT_SEC:
                     last_heartbeat = time.monotonic()
                     refresh_batteries(opened, payload, skip=covered)
                     actions.check(list(iter_devices(opened)))
@@ -2141,9 +2246,12 @@ def serve_command() -> int:
                                     actions.pause(str(cmd.get("device") or ""))
                             apply_cmd(mods, opened, cmd)
                         last_error = ""
+                        offline_id = None
                     except Exception as exc:
+                        offline_id = exc.device_id if isinstance(exc, DeviceOffline) else None
                         last_error = plain_hid_text(friendly_error(exc))
                 hid_devices, adapters = scan_hidraw_with_battery()
+                previous = payload
                 targets = set(plan["set_devices"])
                 if not plan["full"] and len(targets) == 1:
                     payload = refresh_one_device(
@@ -2170,8 +2278,11 @@ def serve_command() -> int:
                     )
                 else:
                     payload["adapters"] = adapters
+                if offline_device_recovered(offline_id, previous, payload):
+                    last_error, offline_id = "", None
                 topology = next_topology
             except Exception as exc:
+                offline_id = None
                 last_error = plain_hid_text(str(exc))
             actions.sync(list(iter_devices(opened)), actions.bindings)
             # DPI edits rescale the curve; new hidraw nodes may be new mice.

@@ -16,7 +16,7 @@ SHA-256 of the copied files. `mxctl.py` differs from upstream by the changes bel
 the other two are byte-identical:
 
 ```
-c687acebf8ad28b51b33ab38fa8d06ad6c87f32994f5afe6e0518fc753e07224  backend/mxctl.py
+c54e89da056cb0c83d51d3f795228be22e1a601d8edde2e7c9f2cf42762e71d2  backend/mxctl.py
 6f14325f8710bb185adf19712d0acfb7dc2440ea58bbe8c793fcbdd02467a767  backend/mxactions.py
 f22cb52bb21e399e40f13fd00f38f661252dd9759013d82b89e03277bfaa3157  backend/mxpointer.py
 ```
@@ -44,6 +44,9 @@ The base stays at `0968d77`. Drop each backport when the copied revision include
   to `actions.wait_timeout` at `RESET_CHECK_SEC` so reset checks still run.
 - [#18](https://github.com/zachwilke/omarchy-mxcontrol/pull/18/commits/422a43b6f6a9b4af3963dc9c7675abf938b41cbe)
   by kitten-lily accepts Solaar's PRO names without a leading G.
+- [#21](https://github.com/zachwilke/omarchy-mxcontrol/pull/21/commits/f8ff86960af56acd0041e5cf52c0ea529b417053)
+  clears a stale offline warning after the device returns. Apply the same check
+  after #16 retries discovery until the upstream retry path handles it.
 
 ## Kept on purpose
 

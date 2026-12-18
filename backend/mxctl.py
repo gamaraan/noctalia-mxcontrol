@@ -44,6 +44,10 @@ KIND_NAMES = {
 
 # Settings that need a live Solaar process (gestures, sliding DPI, rules).
 SKIP_WRITE_KINDS = {"packed_range", "graphic_eq", "color"}
+# "LED Control" switches. On hands lighting to the host, which must then paint
+# the zones; serve never does, so re-applying it after a reset leaves the
+# keyboard dark until an onboard profile takes the lighting back.
+SKIP_REAPPLY_NAMES = {"rgb_control", "led_control"}
 
 # Serve blocks on inotify. Topology is only rescanned when hidraw changes,
 # or on this heartbeat if inotify is unavailable.
@@ -837,6 +841,8 @@ def reapply_saved(devices, configured: set) -> bool:
             ignored = (dev.persister or {}).get("_sensitive", {})
             for setting in dev.settings:
                 if setting is None or ignored.get(setting.name) == "ignore":
+                    continue
+                if setting.name in SKIP_REAPPLY_NAMES:
                     continue
                 if KIND_NAMES.get(int(getattr(setting, "kind", 0) or 0)) in SKIP_WRITE_KINDS:
                     continue

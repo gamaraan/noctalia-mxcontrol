@@ -69,6 +69,14 @@ quiet = Dev("B", sensitive={"dpi": "ignore"})
 mxctl.reapply_saved([quiet], configured)
 assert quiet.applied() == {"dpi": 0, "smart-shift": 1, "rgb": 0}
 
+# LED Control is not re-applied: taking the lighting over without painting it
+# turns a keyboard's backlight off after every reconnect.
+keyboard = Dev("E")
+keyboard.name = "G915 TKL LIGHTSPEED Wireless RGB Mechanical Gaming Keyboard"
+keyboard.settings = [Setting("onboard_profiles"), Setting("rgb_control"), Setting("led_control"), Setting("brightness_control")]
+assert mxctl.reapply_saved([keyboard], configured)
+assert keyboard.applied() == {"onboard_profiles": 1, "rgb_control": 0, "led_control": 0, "brightness_control": 1}
+
 # Without ConfigChange: applied once while online, again after being offline.
 old = Dev("C", config_change=False)
 assert mxctl.reapply_saved([old], configured)

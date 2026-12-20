@@ -16,7 +16,7 @@ SHA-256 of the copied files. `mxctl.py` differs from upstream by the local chang
 the other two are byte-identical:
 
 ```
-978b149caaaf96435a8bdb3ff96d821abde5eb5a7fa6c63e4d7c548544774a91  backend/mxctl.py
+ff6634593a8a4adf94a3b31625ed0252e5dd33caaf530e5273ed44004e2f1836  backend/mxctl.py
 6f14325f8710bb185adf19712d0acfb7dc2440ea58bbe8c793fcbdd02467a767  backend/mxactions.py
 f22cb52bb21e399e40f13fd00f38f661252dd9759013d82b89e03277bfaa3157  backend/mxpointer.py
 ```
@@ -31,8 +31,10 @@ the manifest and translations. The upstream QML/JS UI is not used.
 `reapply_saved()` writes the saved Solaar settings back when a device resets (power
 switch, battery swap). The Solaar app does this on device activation; `serve` did not, so
 without the app running a mouse fell back to its default DPI. `serve` checks every
-`RESET_CHECK_SEC` through the HID++ ConfigChange cookie, which a reset clears. Re-apply
-this change when copying a newer upstream `mxctl.py`.
+`RESET_CHECK_SEC` through the HID++ ConfigChange cookie, which a reset clears. It skips
+Solaar's "LED Control" switch (`rgb_control`, `led_control`): turning it on hands the
+lighting to the host, which `serve` never paints, so a keyboard went dark after every
+reconnect. Re-apply this change when copying a newer upstream `mxctl.py`.
 
 ## Kept on purpose
 

@@ -3,7 +3,7 @@
 `backend/` is a copy of the Python helper from
 [omarchy-mxcontrol](https://github.com/zachwilke/omarchy-mxcontrol) by **Zach Wilke**,
 which drives Logitech HID++ devices through Solaar's libraries. The hard part of this
-plugin is that helper, and it is his. One local change is listed below.
+plugin is that helper, and it is his. Local changes are listed below.
 
 | | |
 |---|---|
@@ -16,7 +16,7 @@ SHA-256 of the copied files. `mxctl.py` differs from upstream by the local chang
 the other two are byte-identical:
 
 ```
-f79d362ed4d025a574bff3a44e7b6189e0096d90c7e51e8c9c63821d7d164cb9  backend/mxctl.py
+f252872681397a230983d09bb83e23ad1f3cd72480a06cb3de0e250eab1a8677  backend/mxctl.py
 6f14325f8710bb185adf19712d0acfb7dc2440ea58bbe8c793fcbdd02467a767  backend/mxactions.py
 f22cb52bb21e399e40f13fd00f38f661252dd9759013d82b89e03277bfaa3157  backend/mxpointer.py
 ```
@@ -38,6 +38,9 @@ this change when copying a newer upstream `mxctl.py`.
 because a replugged receiver can get a hidraw number the old one had. Proposed upstream in
 [omarchy-mxcontrol](https://github.com/zachwilke/omarchy-mxcontrol/pull/22), with the
 `refresh_one_device()` change below. Drop both when the copied revision includes them.
+
+`refresh_one_device()` keeps other devices that have no settings yet, such as a sleeping
+keyboard. `tests/replug_test.py` covers both.
 
 ## Kept on purpose
 

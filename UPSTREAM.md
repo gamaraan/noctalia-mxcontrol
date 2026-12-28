@@ -12,11 +12,11 @@ plugin is that helper, and it is his. One local change is listed below.
 | Licence | GPL-2.0-or-later, see `LICENSE` |
 | Files | `mxctl.py`, `mxactions.py`, `mxpointer.py` |
 
-SHA-256 of the copied files. `mxctl.py` differs from upstream by the local change below;
+SHA-256 of the copied files. `mxctl.py` differs from upstream by the local changes below;
 the other two are byte-identical:
 
 ```
-978b149caaaf96435a8bdb3ff96d821abde5eb5a7fa6c63e4d7c548544774a91  backend/mxctl.py
+f79d362ed4d025a574bff3a44e7b6189e0096d90c7e51e8c9c63821d7d164cb9  backend/mxctl.py
 6f14325f8710bb185adf19712d0acfb7dc2440ea58bbe8c793fcbdd02467a767  backend/mxactions.py
 f22cb52bb21e399e40f13fd00f38f661252dd9759013d82b89e03277bfaa3157  backend/mxpointer.py
 ```
@@ -26,13 +26,18 @@ f22cb52bb21e399e40f13fd00f38f661252dd9759013d82b89e03277bfaa3157  backend/mxpoin
 Everything outside `backend/`: the Noctalia service, bar widget and panel (`*.luau`),
 the manifest and translations. The upstream QML/JS UI is not used.
 
-## Local change in `mxctl.py`
+## Local changes in `mxctl.py`
 
 `reapply_saved()` writes the saved Solaar settings back when a device resets (power
 switch, battery swap). The Solaar app does this on device activation; `serve` did not, so
 without the app running a mouse fell back to its default DPI. `serve` checks every
 `RESET_CHECK_SEC` through the HID++ ConfigChange cookie, which a reset clears. Re-apply
 this change when copying a newer upstream `mxctl.py`.
+
+`prune_dead()` checks that a receiver or device is still open on the node at its path,
+because a replugged receiver can get a hidraw number the old one had. Proposed upstream in
+[omarchy-mxcontrol](https://github.com/zachwilke/omarchy-mxcontrol/pull/22), with the
+`refresh_one_device()` change below. Drop both when the copied revision includes them.
 
 ## Kept on purpose
 

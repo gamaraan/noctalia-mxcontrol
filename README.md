@@ -95,6 +95,7 @@ Reads the devices again, the same as right-clicking the capsule.
 ```bash
 lua tests/shared_test.lua      # logic tests (plain Lua; shared.luau stays Lua-compatible)
 python3 tests/reapply_test.py  # re-applying saved settings after a reset (needs Solaar)
+python3 tests/replug_test.py   # finding devices again after a receiver replug
 noctalia plugins lint .        # settings declared vs. used
 ```
 
